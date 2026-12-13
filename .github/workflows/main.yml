@@ -2,31 +2,54 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
-  build:
+  build-apk:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
-          distribution: 'temurin'
+          distribution: temurin
+          java-version: "17"
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug
+      - name: Prepare mobile_app directory
+        run: |
+          if [ ! -f "mobile_app/pubspec.yaml" ] && [ -f "mobile_app.zip" ]; then
+            mkdir -p _extracted
+            unzip -o mobile_app.zip -d _extracted
+            if [ -f "_extracted/mobile_app/pubspec.yaml" ]; then
+              mv _extracted/mobile_app mobile_app
+            elif [ -f "_extracted/pubspec.yaml" ]; then
+              mv _extracted mobile_app
+            fi
+          fi
+          ls -la mobile_app
 
-      - name: Upload APK
+      - name: Generate Android wrapper and get dependencies
+        working-directory: mobile_app
+        run: |
+          flutter create --platforms=android .
+          flutter pub get
+
+      - name: Build release APK
+        working-directory: mobile_app
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: water-inhale-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: water-inhale-dashboard-apk
+          path: mobile_app/build/app/outputs/flutter-apk/app-release.apk
